@@ -1,4 +1,4 @@
-# Multi-Page PDF Parser (POC)
+# PDF Cost Calculator
 
 This is a proof-of-concept multi-page PDF parser built with Next.js and `ai-sdk`. It runs without LangChain or LangGraph and uses a single LLM.
 
