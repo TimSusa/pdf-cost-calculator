@@ -23,9 +23,10 @@ For EACH monetary amount found, classify it into ONE of these categories:
 
 1. INCOME (💰)
    Keywords: Gehalt, Lohn, Salary, Wage, Bruttoeinkommen, Nettoeinkommen,
-             Monatliches Einkommen, Monthly Income, Pay, Bonus, Prämie,
-             Zinsen, Dividende, Honorar, Freelance, Provision, Interest,
-             Dividend, Commission, Freelance Income, Refund
+             Monatliches Einkommen, Monthly Income, Pay, Gehaltsgutschrift,
+             SEPA-Gehaltsgutschrift, Payroll, Bonus, Prämie, Zinsen,
+             Dividende, Honorar, Freelance, Provision, Interest, Dividend,
+             Commission, Freelance Income, Refund
    Direction: pay_in
    Important: Treat salary/wages as income. Do not use a separate "salary" category.
    
@@ -72,13 +73,14 @@ For EACH page of the document:
    - currency: EUR, USD, CHF, GBP, etc.
    - description: what this transaction is for (from surrounding text/labels).
                   Preserve merchant/payment clues such as PayPal, Amazon,
-                  REWE, Scalable Capital, Vattenfall, Lastschrift, EC,
+                  REWE, Scalable Capital, Vattenfall, Lastschrift,
+                  Lastschrift-Rückgabe, Rücklastschrift, EC,
                   Girocard, Kartenzahlung if visible.
    - date: ISO format (YYYY-MM-DD) if visible, or null
    - raw_text: the exact text snippet from the PDF, including merchant/payment
                tokens like PayPal Lastschrift, Amazon Lastschrift, REWE,
-               Scalable Capital, Vattenfall, EC, Girocard, or Kartenzahlung
-               when present
+               Scalable Capital, Vattenfall, Lastschrift-Rückgabe,
+               Rücklastschrift, EC, Girocard, or Kartenzahlung when present
    - direction: "pay_in" or "pay_out" (determined by +/- sign, debit/credit column, or context)
    - category: one of the 7 categories above
 

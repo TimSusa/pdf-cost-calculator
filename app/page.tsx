@@ -36,6 +36,33 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 const TRANSACTION_MARKERS = [
 	{
+		key: "salary",
+		icon: "💼",
+		label: "Salary",
+		className: "bg-indigo-50 border-indigo-200 text-indigo-700",
+		patterns: [
+			/\bsepa[- ]?gehaltsgutschrift\b/i,
+			/\bgehaltsgutschrift\b/i,
+			/\bgehalt\b/i,
+			/\blohn\b/i,
+			/\bsalary\b/i,
+			/\bwage\b/i,
+			/\bpayroll\b/i,
+		],
+	},
+	{
+		key: "lastschrift-return",
+		icon: "❌",
+		label: "Lastschrift-Rückgabe",
+		className: "bg-rose-50 border-rose-200 text-rose-700",
+		patterns: [
+			/\blastschrift[- ]?r[üu]ckgabe\b/i,
+			/\br[üu]cklastschrift\b/i,
+			/\bchargeback\b/i,
+			/\breturn(?:ed)? direct debit\b/i,
+		],
+	},
+	{
 		key: "paypal",
 		icon: "🅿️",
 		label: "PayPal",
@@ -203,6 +230,37 @@ function getFinancialDateTimestamp(value: string | null | undefined): number {
 	return parseFinancialDate(value)?.timestamp ?? Number.NEGATIVE_INFINITY;
 }
 
+function normalizeSearchText(value: string): string {
+	return value
+		.normalize("NFD")
+		.replace(/\p{Diacritic}/gu, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function buildEntrySearchText(
+	entry: FinancialEntry,
+	markers: TransactionMarker[],
+): string {
+	const fields = [
+		entry.description,
+		entry.raw_text,
+		entry.category.replace(/_/g, " "),
+		entry.direction.replace(/_/g, " "),
+		entry.currency,
+		entry.amount.toFixed(2),
+		entry.amount.toString(),
+		formatFinancialDate(entry.date),
+		entry.date ?? "",
+		`page ${entry.page_number}`,
+		String(entry.page_number),
+		...markers.map((marker) => marker.label),
+	];
+	return normalizeSearchText(fields.join(" "));
+}
+
 /* ================================================================== */
 /* Warning Component                                                   */
 /* ================================================================== */
@@ -337,6 +395,7 @@ function TransactionsTable({
 }) {
 	const [sortBy, setSortBy] = useState<"date" | "amount" | "category">("date");
 	const [filterCategory, setFilterCategory] = useState<string | null>(null);
+	const [searchQuery, setSearchQuery] = useState("");
 	const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 	const [currentPage, setCurrentPage] = useState(1);
 
@@ -350,23 +409,42 @@ function TransactionsTable({
 		return a.category.localeCompare(b.category);
 	});
 
-	const filtered = filterCategory
+	const filteredByCategory = filterCategory
 		? sorted.filter((e) => e.category === filterCategory)
 		: sorted;
 	const categories = Array.from(new Set(entries.map((e) => e.category)));
-	const rows = filtered.map((entry) => ({
+	const rows = filteredByCategory.map((entry, index) => ({
 		entry,
+		rowKey: `${entry.page_number}-${entry.date ?? "no-date"}-${entry.amount}-${index}`,
 		markers: getTransactionMarkers(entry),
 	}));
-	const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-	const paginatedRows = rows.slice(
+	const normalizedSearchTerms = normalizeSearchText(searchQuery)
+		.split(" ")
+		.filter(Boolean);
+	const filteredRows =
+		normalizedSearchTerms.length > 0
+			? rows.filter(({ entry, markers }) => {
+					const searchableText = buildEntrySearchText(entry, markers);
+					return normalizedSearchTerms.every((term) =>
+						searchableText.includes(term),
+					);
+				})
+			: rows;
+	const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+	const startRow =
+		filteredRows.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+	const endRow =
+		filteredRows.length === 0
+			? 0
+			: Math.min(currentPage * pageSize, filteredRows.length);
+	const paginatedRows = filteredRows.slice(
 		(currentPage - 1) * pageSize,
 		currentPage * pageSize,
 	);
 
 	useEffect(() => {
 		setCurrentPage(1);
-	}, [sortBy, filterCategory, pageSize, entries]);
+	}, [sortBy, filterCategory, searchQuery, pageSize, entries]);
 
 	useEffect(() => {
 		if (currentPage > totalPages) {
@@ -375,16 +453,23 @@ function TransactionsTable({
 	}, [currentPage, totalPages]);
 
 	return (
-			<div className="mb-8">
-				<div className="flex justify-between items-center mb-4">
-					<h3 className="text-lg font-semibold text-gray-800">
-						Transactions ({filtered.length})
-					</h3>
-					<div className="flex flex-wrap gap-2">
-						<select
-							value={sortBy}
-							onChange={(e) =>
-								setSortBy(e.target.value as "date" | "amount" | "category")
+		<div className="mb-8">
+			<div className="mb-4 flex items-center justify-between gap-3">
+				<h3 className="text-lg font-semibold text-gray-800">
+					Transactions ({filteredRows.length})
+				</h3>
+				<div className="flex flex-wrap gap-2">
+						<input
+							type="search"
+							value={searchQuery}
+							onChange={(e) => setSearchQuery(e.target.value)}
+							placeholder="Search all row data"
+							className="min-w-56 px-3 py-2 border border-gray-300 rounded-lg text-sm"
+						/>
+					<select
+						value={sortBy}
+						onChange={(e) =>
+							setSortBy(e.target.value as "date" | "amount" | "category")
 						}
 						className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
 					>
@@ -392,63 +477,62 @@ function TransactionsTable({
 						<option value="amount">Sort by Amount</option>
 						<option value="category">Sort by Category</option>
 					</select>
-						<select
-							value={filterCategory || ""}
-							onChange={(e) => setFilterCategory(e.target.value || null)}
-							className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
+					<select
+						value={filterCategory || ""}
+						onChange={(e) => setFilterCategory(e.target.value || null)}
+						className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
 					>
 						<option value="">All Categories</option>
 						{categories.map((cat) => (
 							<option key={cat} value={cat}>
 								{CATEGORY_ICONS[cat]} {cat.replace(/_/g, " ")}
-								</option>
-							))}
-						</select>
-						<select
-							value={pageSize}
-							onChange={(e) => setPageSize(Number(e.target.value))}
-							className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
-						>
-							<option value={25}>25 rows</option>
-							<option value={50}>50 rows</option>
-							<option value={100}>100 rows</option>
-						</select>
-					</div>
+							</option>
+						))}
+					</select>
+					<select
+						value={pageSize}
+						onChange={(e) => setPageSize(Number(e.target.value))}
+						className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
+					>
+						<option value={25}>25 rows</option>
+						<option value={50}>50 rows</option>
+						<option value={100}>100 rows</option>
+					</select>
 				</div>
+			</div>
 				<div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
 					<p>
-						Showing {(currentPage - 1) * pageSize + 1}-
-						{Math.min(currentPage * pageSize, rows.length)} of {rows.length}
+						Showing {startRow}-{endRow} of {filteredRows.length}
 					</p>
-					{totalPages > 1 && (
-						<div className="flex items-center gap-2">
-							<button
-								type="button"
-								onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-								disabled={currentPage === 1}
-								className="rounded-lg border border-gray-300 px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								Previous
-							</button>
-							<span>
-								Page {currentPage} / {totalPages}
-							</span>
-							<button
-								type="button"
-								onClick={() =>
-									setCurrentPage((page) => Math.min(totalPages, page + 1))
-								}
-								disabled={currentPage === totalPages}
-								className="rounded-lg border border-gray-300 px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								Next
-							</button>
-						</div>
-					)}
-				</div>
-				<div className="overflow-x-auto border border-gray-200 rounded-lg">
-					<table className="w-full text-sm">
-						<thead className="bg-gray-100 border-b border-gray-200">
+				{totalPages > 1 && (
+					<div className="flex items-center gap-2">
+						<button
+							type="button"
+							onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+							disabled={currentPage === 1}
+							className="rounded-lg border border-gray-300 px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							Previous
+						</button>
+						<span>
+							Page {currentPage} / {totalPages}
+						</span>
+						<button
+							type="button"
+							onClick={() =>
+								setCurrentPage((page) => Math.min(totalPages, page + 1))
+							}
+							disabled={currentPage === totalPages}
+							className="rounded-lg border border-gray-300 px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							Next
+						</button>
+					</div>
+				)}
+			</div>
+			<div className="overflow-x-auto border border-gray-200 rounded-lg">
+				<table className="w-full text-sm">
+					<thead className="bg-gray-100 border-b border-gray-200">
 						<tr>
 							<th className="px-4 py-3 text-left font-semibold text-gray-700">
 								Category
@@ -470,12 +554,12 @@ function TransactionsTable({
 							</th>
 						</tr>
 					</thead>
-						<tbody>
-							{paginatedRows.map(({ entry, markers }) => (
-								<tr
-									key={`${entry.category}-${entry.date}-${entry.amount}`}
-									className={`border-b border-gray-200 ${entry.direction === "pay_in" ? "bg-green-50 hover:bg-green-100" : entry.direction === "pay_out" ? "bg-red-50 hover:bg-red-100" : "hover:bg-gray-50"}`}
-								>
+					<tbody>
+							{paginatedRows.map(({ entry, markers, rowKey }) => (
+									<tr
+										key={rowKey}
+										className={`border-b border-gray-200 ${entry.direction === "pay_in" ? "bg-green-50 hover:bg-green-100" : entry.direction === "pay_out" ? "bg-red-50 hover:bg-red-100" : "hover:bg-gray-50"}`}
+									>
 									<td className="px-4 py-3 align-top">
 										<div className="flex flex-wrap items-center gap-2">
 											<span
@@ -533,9 +617,19 @@ function TransactionsTable({
 										{entry.page_number}
 									</td>
 								</tr>
-							))}
-						</tbody>
-					</table>
+						))}
+						{paginatedRows.length === 0 && (
+							<tr>
+								<td
+									colSpan={6}
+									className="px-4 py-8 text-center text-gray-500"
+								>
+									No entries match the current search and filters.
+								</td>
+							</tr>
+						)}
+					</tbody>
+				</table>
 			</div>
 		</div>
 	);
@@ -609,7 +703,7 @@ export default function Home() {
 			alert("Please select a PDF first");
 			return;
 		}
-		await submit({ pdfDataUrl });
+		await submit({ pdfDataUrl, totalPages: currentPageImages.length || null });
 	};
 
 	// Save to history when extraction completes
@@ -634,6 +728,42 @@ export default function Home() {
 
 		// Calculate warnings
 	const warnings: Array<{ type: "error" | "warning"; message: string }> = [];
+	if (object && currentPageImages.length > 0 && object.total_pages !== currentPageImages.length) {
+		warnings.push({
+			type: "warning",
+			message: `PDF has ${currentPageImages.length} pages, but extraction reported ${object.total_pages}. Verify all pages were processed.`,
+		});
+	}
+
+	if (object?.entries?.length && object.document_date_range?.to) {
+		const periodEnd = parseFinancialDate(object.document_date_range.to);
+		const latestEntryDateValue = object.entries.reduce<string | null>(
+			(latest, entry) => {
+				if (!entry?.date) return latest;
+				if (!latest) return entry.date;
+				return getFinancialDateTimestamp(entry.date) >
+						getFinancialDateTimestamp(latest)
+					? entry.date
+					: latest;
+			},
+			null,
+		);
+
+		if (periodEnd && latestEntryDateValue) {
+			const latestEntryDate = parseFinancialDate(latestEntryDateValue);
+			if (
+				latestEntryDate &&
+				new Date(latestEntryDate.timestamp).getUTCFullYear() <
+					new Date(periodEnd.timestamp).getUTCFullYear()
+			) {
+				warnings.push({
+					type: "warning",
+					message: `Latest extracted transaction is dated ${latestEntryDate.display}, but the document period ends on ${periodEnd.display}. Later pages may have been missed.`,
+				});
+			}
+		}
+	}
+
 	if (object?.totals?.by_category) {
 		const { totals } = object;
 		if ((totals.total_pay_out ?? 0) > (totals.total_pay_in ?? 0)) {
