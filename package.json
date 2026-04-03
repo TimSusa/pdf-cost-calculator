@@ -1,0 +1,33 @@
+{
+  "name": "nextjs-ai",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "tsc --noEmit && eslint --fix app/ lib/ && biome check --write app/ lib/",
+    "lint:check": "biome check app/ lib/"
+  },
+  "dependencies": {
+    "@ai-sdk/react": "^3.0.80",
+    "@openrouter/ai-sdk-provider": "^2.2.1",
+    "ai": "^6.0.78",
+    "next": "16.1.6",
+    "pdfjs-dist": "^5.4.624",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "biome": "^1.9.4",
+    "eslint": "^9",
+    "eslint-config-next": "16.1.6",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}
